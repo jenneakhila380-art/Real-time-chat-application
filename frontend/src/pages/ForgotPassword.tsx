@@ -5,8 +5,9 @@ function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
@@ -24,7 +25,38 @@ function ForgotPassword() {
       return;
     }
 
-    setSuccess("Email format is valid! Password reset API integration is next.");
+    try {
+      setLoading(true);
+
+      const response = await fetch(
+        "http://localhost:5000/api/auth/forgot-password",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to send reset link.");
+      }
+
+      setSuccess(data.message);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -45,7 +77,9 @@ function ForgotPassword() {
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div>
-            <label className="block text-sm font-semibold mb-2">Email Address</label>
+            <label className="block text-sm font-semibold mb-2">
+              Email Address
+            </label>
             <input
               type="email"
               required
@@ -70,13 +104,17 @@ function ForgotPassword() {
 
           <button
             type="submit"
-            className="w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700"
+            disabled={loading}
+            className="w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700 disabled:opacity-60"
           >
-            Send Reset Link
+            {loading ? "Sending..." : "Send Reset Link"}
           </button>
         </form>
 
-        <Link to="/login" className="block text-center text-purple-600 font-semibold mt-7">
+        <Link
+          to="/login"
+          className="block text-center text-purple-600 font-semibold mt-7"
+        >
           ← Back to Login
         </Link>
       </div>

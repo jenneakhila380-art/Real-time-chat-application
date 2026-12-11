@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { registerUser } from "../services/api";
 
 function Register() {
   const [fullName, setFullName] = useState("");
@@ -8,8 +9,9 @@ function Register() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
@@ -32,7 +34,11 @@ function Register() {
       return;
     }
 
-    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+    if (
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password)
+    ) {
       setError("Password must include uppercase, lowercase and a number.");
       return;
     }
@@ -42,7 +48,33 @@ function Register() {
       return;
     }
 
-    setSuccess("Validation successful! Your account is ready for backend integration.");
+    try {
+      setLoading(true);
+
+      const data = await registerUser(
+        fullName.trim(),
+        email.trim().toLowerCase(),
+        password
+      );
+
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+
+      setSuccess("Account created successfully! You can now login.");
+
+      setFullName("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Registration failed. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -54,11 +86,15 @@ function Register() {
         </Link>
 
         <h2 className="text-3xl font-bold mt-7">Create Account</h2>
-        <p className="text-slate-500 mt-2">Join ChatSphere and stay connected.</p>
+        <p className="text-slate-500 mt-2">
+          Join ChatSphere and stay connected.
+        </p>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
           <div>
-            <label className="block text-sm font-semibold mb-2">Full Name</label>
+            <label className="block text-sm font-semibold mb-2">
+              Full Name
+            </label>
             <input
               required
               type="text"
@@ -70,7 +106,9 @@ function Register() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2">Email Address</label>
+            <label className="block text-sm font-semibold mb-2">
+              Email Address
+            </label>
             <input
               required
               type="email"
@@ -82,7 +120,9 @@ function Register() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2">Password</label>
+            <label className="block text-sm font-semibold mb-2">
+              Password
+            </label>
             <input
               required
               type="password"
@@ -95,7 +135,9 @@ function Register() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2">Confirm Password</label>
+            <label className="block text-sm font-semibold mb-2">
+              Confirm Password
+            </label>
             <input
               required
               type="password"
@@ -121,15 +163,18 @@ function Register() {
 
           <button
             type="submit"
-            className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3 rounded-xl font-bold hover:opacity-90"
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3 rounded-xl font-bold hover:opacity-90 disabled:opacity-60"
           >
-            Create Account
+            {loading ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 
         <p className="text-center text-sm text-slate-500 mt-6">
           Already have an account?{" "}
-          <Link to="/login" className="text-purple-600 font-bold">Login</Link>
+          <Link to="/login" className="text-purple-600 font-bold">
+            Login
+          </Link>
         </p>
       </div>
     </div>

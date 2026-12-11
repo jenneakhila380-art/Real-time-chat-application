@@ -1,17 +1,27 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 function ResetPassword() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token");
+
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
     setSuccess("");
+
+    if (!token) {
+      setError("Invalid or missing reset link. Please request a new one.");
+      return;
+    }
 
     if (!password || !confirmPassword) {
       setError("Please fill in all fields.");
@@ -23,7 +33,11 @@ function ResetPassword() {
       return;
     }
 
-    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+    if (
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password)
+    ) {
       setError("Password must include uppercase, lowercase and a number.");
       return;
     }
@@ -33,7 +47,43 @@ function ResetPassword() {
       return;
     }
 
-    setSuccess("Password validation successful! Backend integration is next.");
+    try {
+      setLoading(true);
+
+      const response = await fetch(
+        "http://localhost:5000/api/auth/reset-password",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            token,
+            password,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Password reset failed.");
+      }
+
+      setSuccess("Password reset successful! Redirecting to login...");
+
+      setTimeout(() => {
+        navigate("/login");
+      }, 2000);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -53,7 +103,9 @@ function ResetPassword() {
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div>
-            <label className="block text-sm font-semibold mb-2">New Password</label>
+            <label className="block text-sm font-semibold mb-2">
+              New Password
+            </label>
             <input
               type="password"
               required
@@ -66,7 +118,9 @@ function ResetPassword() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2">Confirm Password</label>
+            <label className="block text-sm font-semibold mb-2">
+              Confirm Password
+            </label>
             <input
               type="password"
               required
@@ -92,13 +146,17 @@ function ResetPassword() {
 
           <button
             type="submit"
-            className="w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700"
+            disabled={loading}
+            className="w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700 disabled:opacity-60"
           >
-            Reset Password
+            {loading ? "Resetting..." : "Reset Password"}
           </button>
         </form>
 
-        <Link to="/login" className="block text-center text-purple-600 font-semibold mt-7">
+        <Link
+          to="/login"
+          className="block text-center text-purple-600 font-semibold mt-7"
+        >
           Back to Login
         </Link>
       </div>
