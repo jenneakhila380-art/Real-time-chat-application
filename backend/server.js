@@ -384,6 +384,74 @@ const messageData = {
         });
       }
     });
+    // Edit messages in real time
+    socket.on("editMessage", async (data, callback) => {
+      try {
+        const { messageId, text } = data || {};
+
+        if (
+          !messageId ||
+          !mongoose.Types.ObjectId.isValid(messageId) ||
+          typeof text !== "string" ||
+          !text.trim()
+        ) {
+          callback?.({
+            success: false,
+            message: "Valid message ID and text are required",
+          });
+          return;
+        }
+
+        const message = await Message.findOne({
+          _id: messageId,
+          sender: userId,
+          deletedForEveryone: false,
+        });
+
+        if (!message) {
+          callback?.({
+            success: false,
+            message: "Message not found or you cannot edit it",
+          });
+          return;
+        }
+
+        message.text = text.trim();
+        message.isEdited = true;
+        message.editedAt = new Date();
+
+        await message.save();
+
+        const editData = {
+          messageId: message._id.toString(),
+          text: message.text,
+          isEdited: true,
+          editedAt: message.editedAt,
+        };
+
+        io.to(message.sender.toString()).emit(
+          "messageEdited",
+          editData
+        );
+
+        io.to(message.receiver.toString()).emit(
+          "messageEdited",
+          editData
+        );
+
+        callback?.({
+          success: true,
+          message: "Message edited successfully",
+        });
+      } catch (error) {
+        console.error("Edit message error:", error.message);
+
+        callback?.({
+          success: false,
+          message: "Failed to edit message",
+        });
+      }
+    });
     // Handle disconnect
     socket.on("disconnect", async () => {
       const userSockets = activeUsers.get(userId);

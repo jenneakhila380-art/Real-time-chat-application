@@ -379,7 +379,7 @@ function Users() {
             createdAt: msg.createdAt,
             read: msg.read ?? false,
             deletedForEveryone: msg.deletedForEveryone ?? false,
-            edited: msg.edited ?? false,
+            edited: msg.edited ?? (msg as any).isEdited ?? false,
             replyTo: msg.replyTo
               ? {
                   id: msg.replyTo._id || msg.replyTo.id || "",
