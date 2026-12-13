@@ -22,6 +22,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    statusMessage: {
+  type: String,
+  default: "",
+  maxlength: 150,
+},
     isOnline: {
       type: Boolean,
       default: false,

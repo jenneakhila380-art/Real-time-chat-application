@@ -1,7 +1,13 @@
 
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
-import { getUsers, type ChatUser } from "../services/api";
+import { getUsers,
+  createGroup,
+  getMyGroups,
+   type ChatUser,
+  type ChatGroup,
+} from "../services/api";
 
 interface Message {
   id: string;
@@ -56,6 +62,12 @@ function Users() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedUser, setSelectedUser] = useState<ChatUser | null>(null);
+  const [groups, setGroups] = useState<ChatGroup[]>([]);
+const [showCreateGroup, setShowCreateGroup] = useState(false);
+const [groupName, setGroupName] = useState("");
+const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+const [groupLoading, setGroupLoading] = useState(false);
+const [groupError, setGroupError] = useState("");
 
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
@@ -66,6 +78,17 @@ function Users() {
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const navigate = useNavigate();
+
+const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+const [currentUser] = useState(() => {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+});
 
   const [theme, setTheme] = useState<Theme>(() => {
     return localStorage.getItem("chatsphere-theme") === "dark"
@@ -140,6 +163,59 @@ function Users() {
 
     fetchUsers();
   }, []);
+  useEffect(() => {
+  const fetchGroups = async () => {
+    try {
+      const data = await getMyGroups();
+      setGroups(data);
+    } catch (err) {
+      console.error("Fetch groups error:", err);
+    }
+  };
+
+  fetchGroups();
+}, []);
+const toggleGroupMember = (userId: string) => {
+  setSelectedMembers((previous) =>
+    previous.includes(userId)
+      ? previous.filter((id) => id !== userId)
+      : [...previous, userId]
+  );
+};
+
+const handleCreateGroup = async () => {
+  if (!groupName.trim()) {
+    setGroupError("Please enter a group name.");
+    return;
+  }
+
+  if (selectedMembers.length === 0) {
+    setGroupError("Please select at least one member.");
+    return;
+  }
+
+  try {
+    setGroupLoading(true);
+    setGroupError("");
+
+    const newGroup = await createGroup(
+      groupName.trim(),
+      selectedMembers
+    );
+
+    setGroups((previous) => [newGroup, ...previous]);
+
+    setGroupName("");
+    setSelectedMembers([]);
+    setShowCreateGroup(false);
+  } catch (err) {
+    setGroupError(
+      err instanceof Error ? err.message : "Unable to create group"
+    );
+  } finally {
+    setGroupLoading(false);
+  }
+};
 
   const markMessagesRead = (
     senderId: string,
@@ -635,25 +711,89 @@ function Users() {
                 {isDark ? "Light mode" : "Dark mode"}
               </span>
             </button>
+            <div className="relative">
+  <button
+    type="button"
+    onClick={() => setProfileMenuOpen((previous) => !previous)}
+    className={`flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 ${borderColor} ${surfaceBg} ${accentText} font-bold`}
+    title="My Profile"
+  >
+    {currentUser?.profilePicture ? (
+      <img
+        src={currentUser.profilePicture}
+        alt="My profile"
+        className="h-full w-full object-cover"
+      />
+    ) : (
+      currentUser?.name?.charAt(0).toUpperCase() || "U"
+    )}
+  </button>
+
+  {profileMenuOpen && (
+    <div className={`absolute right-0 top-12 z-50 w-56 rounded-xl border p-3 shadow-xl ${panelBg} ${borderColor}`}>
+      <p className={`font-semibold ${primaryText}`}>
+        {currentUser?.name || "User"}
+      </p>
+      <p className={`mb-3 truncate text-xs ${secondaryText}`}>
+        {currentUser?.email || ""}
+      </p>
+
+      <button
+        type="button"
+        onClick={() => navigate("/profile")}
+        className={`w-full rounded-lg px-3 py-2 text-left text-sm ${primaryText} ${hoverBg}`}
+      >
+        👤 My Profile
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          navigate("/login");
+        }}
+        className="w-full rounded-lg px-3 py-2 text-left text-sm text-red-500 hover:bg-red-500/10"
+      >
+        ↪ Logout
+      </button>
+    </div>
+  )}
+</div>
           </div>
         </div>
 
         {/* Main layout */}
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[310px_minmax(0,1fr)]">
 
-          {/* Sidebar */}
-          <aside className={`min-h-0 flex-col border-r ${borderColor} ${panelBg} ${selectedUser ? "hidden md:flex" : "flex"}`}>
-            <div className={`shrink-0 border-b p-3 ${borderColor}`}>
-              <h2 className={`mb-3 font-semibold ${primaryText}`}>Chats</h2>
-              <input
-                type="text"
-                placeholder="Search people..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className={`w-full rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#B895F5] ${inputBg} ${primaryText}`}
-              />
-            </div>
+   {/* Sidebar */}
+<aside className={`min-h-0 flex-col border-r ${borderColor} ${panelBg} ${selectedUser ? "hidden md:flex" : "flex"}`}>
+  <div className={`shrink-0 border-b p-3 ${borderColor}`}>
+    <div className="mb-3 flex items-center justify-between">
+      <h2 className={`font-semibold ${primaryText}`}>Chats</h2>
 
+      <button
+        type="button"
+        onClick={() => {
+          setShowCreateGroup(true);
+          setGroupError("");
+        }}
+        className={`rounded-lg px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 ${accentBg}`}
+      >
+        + New Group
+      </button>
+    </div>
+
+    <input
+      type="text"
+      placeholder="Search people..."
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+      className={`w-full rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#B895F5] ${inputBg} ${primaryText}`}
+    />
+  </div>
+
+  
             <div className="min-h-0 flex-1 overflow-y-auto">
               {loading && (
                 <p className={`p-5 text-sm ${secondaryText}`}>Loading chats...</p>
@@ -705,9 +845,127 @@ function Users() {
                   )}
                 </button>
               ))}
-            </div>
-          </aside>
+           {/* Groups Section */}
+{groups.length > 0 && (
+  <div className="border-b">
+    <p className={`px-3 py-2 text-xs font-semibold uppercase ${secondaryText}`}>
+      Groups
+    </p>
 
+    {groups.map((group) => (
+      <div
+        key={group._id}
+        className={`flex items-center gap-3 px-3 py-3 ${hoverBg}`}
+      >
+        <div className={`flex h-12 w-12 items-center justify-center rounded-full ${surfaceBg} ${accentText}`}>
+          👥
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className={`truncate font-semibold ${primaryText}`}>
+            {group.name}
+          </p>
+          <p className={`text-xs ${secondaryText}`}>
+            {group.members.length} members
+          </p>
+        </div>
+      </div>
+    ))}
+  </div>
+)} </div>
+          </aside>
+          {/* Create Group Modal */}
+{showCreateGroup && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className={`w-full max-w-md rounded-2xl p-5 shadow-2xl ${panelBg}`}>
+      <div className="mb-5 flex items-center justify-between">
+        <h2 className={`text-xl font-semibold ${primaryText}`}>
+          Create New Group
+        </h2>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowCreateGroup(false);
+            setGroupError("");
+          }}
+          className={`text-2xl ${secondaryText}`}
+        >
+          ×
+        </button>
+      </div>
+
+      <label className={`mb-2 block text-sm font-medium ${primaryText}`}>
+        Group Name
+      </label>
+
+      <input
+        type="text"
+        value={groupName}
+        onChange={(e) => setGroupName(e.target.value)}
+        placeholder="Enter group name"
+        maxLength={50}
+        className={`mb-4 w-full rounded-xl border px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#B895F5] ${borderColor} ${inputBg} ${primaryText}`}
+      />
+
+      <p className={`mb-3 text-sm font-semibold ${primaryText}`}>
+        Select Members ({selectedMembers.length})
+      </p>
+
+      <div className={`max-h-64 overflow-y-auto rounded-xl border ${borderColor}`}>
+        {users
+          .filter((user) => user._id !== currentUser?._id)
+          .map((user) => (
+            <label
+              key={user._id}
+              className={`flex cursor-pointer items-center gap-3 border-b p-3 last:border-0 ${borderColor} ${hoverBg}`}
+            >
+              <input
+                type="checkbox"
+                checked={selectedMembers.includes(user._id)}
+                onChange={() => toggleGroupMember(user._id)}
+                className="h-4 w-4 accent-purple-500"
+              />
+
+              {user.profilePicture ? (
+                <img
+                  src={user.profilePicture}
+                  alt={user.name}
+                  className="h-10 w-10 rounded-full object-cover"
+                />
+              ) : (
+                <div className={`flex h-10 w-10 items-center justify-center rounded-full font-semibold ${surfaceBg} ${accentText}`}>
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-sm font-medium ${primaryText}`}>
+                  {user.name}
+                </p>
+                <p className={`truncate text-xs ${secondaryText}`}>
+                  {user.email}
+                </p>
+              </div>
+            </label>
+          ))}
+      </div>
+
+      {groupError && (
+        <p className="mt-3 text-sm text-red-500">{groupError}</p>
+      )}
+
+      <button
+        type="button"
+        onClick={handleCreateGroup}
+        disabled={groupLoading}
+        className={`mt-5 w-full rounded-xl py-3 font-semibold text-white transition hover:brightness-110 disabled:opacity-50 ${accentBg}`}
+      >
+        {groupLoading ? "Creating..." : "Create Group"}
+      </button>
+    </div>
+  </div>
+)}
           {/* Chat panel */}
           <section className={`min-h-0 flex-col overflow-hidden ${selectedUser ? "flex" : "hidden md:flex"}`}>
             {selectedUser ? (
