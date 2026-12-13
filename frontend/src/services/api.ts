@@ -1,5 +1,23 @@
 const API_URL = "http://localhost:5000/api";
 
+const getToken = () => {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Please login first");
+  return token;
+};
+
+const authHeaders = () => ({
+  Authorization: `Bearer ${getToken()}`,
+});
+
+const handleResponse = async (response: Response) => {
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.message || "Request failed");
+  }
+  return data;
+};
+
 export interface ChatUser {
   _id: string;
   name: string;
@@ -10,7 +28,6 @@ export interface ChatUser {
   statusMessage?: string;
 }
 
-// Register User
 export const registerUser = async (
   name: string,
   email: string,
@@ -18,94 +35,46 @@ export const registerUser = async (
 ) => {
   const response = await fetch(`${API_URL}/auth/register`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, email, password }),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Registration failed");
-  }
-
-  return data;
+  return handleResponse(response);
 };
 
-// Login User
-export const loginUser = async (
-  email: string,
-  password: string
-) => {
+export const loginUser = async (email: string, password: string) => {
   const response = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Login failed");
-  }
-
-  return data;
+  return handleResponse(response);
 };
 
-// Get All Users Except Logged-in User
 export const getUsers = async (): Promise<ChatUser[]> => {
-  const token = localStorage.getItem("token");
-
-  if (!token) {
-    throw new Error("Please log in to view users");
-  }
-
   const response = await fetch(`${API_URL}/users`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: authHeaders(),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Unable to fetch users");
-  }
-
+  const data = await handleResponse(response);
   return data.users;
 };
+
 export const updateProfile = async (profileData: {
   name?: string;
   profilePicture?: string;
   statusMessage?: string;
 }) => {
-  const token = localStorage.getItem("token");
-
-  if (!token) {
-    throw new Error("Please log in to update your profile");
-  }
-
   const response = await fetch(`${API_URL}/users/profile`, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      ...authHeaders(),
     },
     body: JSON.stringify(profileData),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Profile update failed");
-  }
-
+  const data = await handleResponse(response);
   return data.user;
 };
+
 export interface GroupMember {
   _id: string;
   name: string;
@@ -128,40 +97,107 @@ export const createGroup = async (
   name: string,
   members: string[]
 ): Promise<ChatGroup> => {
-  const token = localStorage.getItem("token");
-
   const response = await fetch(`${API_URL}/groups`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      ...authHeaders(),
     },
     body: JSON.stringify({ name, members }),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Failed to create group");
-  }
-
+  const data = await handleResponse(response);
   return data.group;
 };
 
 export const getMyGroups = async (): Promise<ChatGroup[]> => {
-  const token = localStorage.getItem("token");
-
   const response = await fetch(`${API_URL}/groups`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: authHeaders(),
   });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Failed to fetch groups");
-  }
-
+  const data = await handleResponse(response);
   return data.groups;
+};
+
+// Add members to a group
+export const addGroupMembers = async (
+  groupId: string,
+  members: string[]
+) => {
+  const response = await fetch(`${API_URL}/groups/${groupId}/members`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({ members }),
+  });
+  return handleResponse(response);
+};
+
+// Remove a member from a group
+export const removeGroupMember = async (
+  groupId: string,
+  memberId: string
+) => {
+  const response = await fetch(
+    `${API_URL}/groups/${groupId}/members/${memberId}`,
+    {
+      method: "DELETE",
+      headers: authHeaders(),
+    }
+  );
+  return handleResponse(response);
+};
+
+// Rename or update group details
+export const updateGroup = async (
+  groupId: string,
+  updates: { name?: string; groupPicture?: string }
+) => {
+  const response = await fetch(`${API_URL}/groups/${groupId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify(updates),
+  });
+  return handleResponse(response);
+};
+
+// Leave a group
+export const leaveGroup = async (groupId: string) => {
+  const response = await fetch(`${API_URL}/groups/${groupId}/leave`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return handleResponse(response);
+};
+
+// Delete a group
+export const deleteGroup = async (groupId: string) => {
+  const response = await fetch(`${API_URL}/groups/${groupId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return handleResponse(response);
+};
+
+// Group messages
+export const searchGroupMessages = async (
+  groupId: string,
+  query: string
+) => {
+  const response = await fetch(
+    `${API_URL}/groups/${groupId}/messages/search?q=${encodeURIComponent(query)}`,
+    { headers: authHeaders() }
+  );
+  return handleResponse(response);
+};
+
+export const markGroupMessagesAsRead = async (groupId: string) => {
+  const response = await fetch(`${API_URL}/groups/${groupId}/read`, {
+    method: "PUT",
+    headers: authHeaders(),
+  });
+  return handleResponse(response);
 };
